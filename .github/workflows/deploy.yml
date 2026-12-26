@@ -4,10 +4,12 @@ on:
   push:
     branches: [main]
   schedule:
-    # Actualización semanal: martes a las 20:35 UTC (21:35 CET / 22:35 CEST)
-    # Retraso programado de unas 7 horas respecto a la publicación del MITECO
-    # para garantizar datos disponibles y evitar saturación en GitHub Actions.
+    # 1) Cron principal: martes a las 20:35 UTC (21:35 CET / 22:35 CEST),
+    #    unas 7 horas tras la publicación del Boletín Hidrológico del MITECO.
     - cron: "35 20 * * 2"
+    # 2) Cron de rescate: miércoles a las 09:15 UTC (10:15 CET / 11:15 CEST).
+    #    Solo actúa si producción todavía no tiene el boletín del martes; si ya está al día, se omite en ~2 s.
+    - cron: "15 9 * * 3"
   workflow_dispatch:
 
 permissions:
@@ -24,32 +26,135 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TZ: Europe/Madrid
+    outputs:
+      should_deploy: ${{ steps.check_bulletin.outputs.should_deploy }}
     steps:
       - name: Checkout del repositorio
         uses: actions/checkout@v4
 
+      - name: Comprobar si ya existe el boletín semanal vigente
+        id: check_bulletin
+        run: |
+          node -e '
+            const fs = require("fs");
+
+            function getExpectedBulletinDate(now = new Date()) {
+              const parts = new Intl.DateTimeFormat("en-GB", {
+                timeZone: "Europe/Madrid",
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                hour12: false
+              }).formatToParts(now);
+              const year = Number(parts.find(p => p.type === "year").value);
+              const month = Number(parts.find(p => p.type === "month").value);
+              const day = Number(parts.find(p => p.type === "day").value);
+              const hour = Number(parts.find(p => p.type === "hour").value);
+
+              const madridDate = new Date(Date.UTC(year, month - 1, day));
+              const dow = madridDate.getUTCDay();
+              let daysSinceTuesday = (dow - 2 + 7) % 7;
+              if (daysSinceTuesday === 0 && hour < 15) {
+                daysSinceTuesday = 7;
+              }
+              madridDate.setUTCDate(madridDate.getUTCDate() - daysSinceTuesday);
+              return madridDate.toISOString().slice(0, 10);
+            }
+
+            async function consultarVersionProduccion() {
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 8000);
+              try {
+                const res = await fetch(`https://embalses.antoniohorrillo.com/datos/version.json?t=${Date.now()}`, {
+                  headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+                  signal: controller.signal
+                });
+                if (!res.ok) return "";
+                const data = await res.json();
+                return String(data?.fecha_actualizacion || "");
+              } catch (err) {
+                console.warn(`⚠ No se pudo comprobar /datos/version.json en producción: ${err.message}`);
+                return "";
+              } finally {
+                clearTimeout(timer);
+              }
+            }
+
+            (async () => {
+              const expectedBulletin = getExpectedBulletinDate();
+
+              let fechaRepo = "";
+              let hasCurrentRepo = false;
+              try {
+                const data = JSON.parse(fs.readFileSync("src/data/embalses.json", "utf8"));
+                fechaRepo = String(data.fecha_actualizacion || "");
+                hasCurrentRepo = Boolean(fechaRepo) && fechaRepo >= expectedBulletin;
+              } catch {}
+
+              const isSchedule = process.env.GITHUB_EVENT_NAME === "schedule";
+              let fechaProd = "";
+              let hasCurrentProd = false;
+              if (isSchedule && !hasCurrentRepo) {
+                fechaProd = await consultarVersionProduccion();
+                hasCurrentProd = Boolean(fechaProd) && fechaProd >= expectedBulletin;
+              }
+
+              const hasCurrent = hasCurrentRepo || hasCurrentProd;
+              const skipSchedule = isSchedule && hasCurrent;
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `expected_bulletin=${expectedBulletin}\n`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `repo_date=${fechaRepo}\n`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `prod_date=${fechaProd}\n`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `skip_schedule=${skipSchedule}\n`);
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, `should_deploy=${!skipSchedule}\n`);
+
+              console.log(
+                `Boletín esperado: ${expectedBulletin} | JSON repo: ${fechaRepo || "desconocida"} | ` +
+                `Producción: ${fechaProd || (isSchedule && hasCurrentRepo ? "omitida (repo ya al día)" : "no comprobada")} | ` +
+                `Evento: ${process.env.GITHUB_EVENT_NAME}`
+              );
+              if (skipSchedule) {
+                const motivo = hasCurrentRepo ? "el repositorio" : "producción (/datos/version.json)";
+                console.log(`✓ Ya existe el boletín semanal vigente en ${motivo}. Se omite la actualización programada.`);
+              }
+            })();
+          '
+
       - name: Configurar Node.js
+        if: steps.check_bulletin.outputs.skip_schedule != 'true'
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - name: Instalar dependencias
+        if: steps.check_bulletin.outputs.skip_schedule != 'true'
         run: npm ci
 
-      - name: Descargar datos del MITECO
-        run: npm run data
+      - name: Descargar datos del MITECO (MapasDeEmbalses API → BD-Embalses.zip oficial)
+        if: steps.check_bulletin.outputs.skip_schedule != 'true'
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            node scripts/fetch-data.mjs --skip-if-current --fail-on-error
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            node scripts/fetch-data.mjs --skip-if-current
+          else
+            node scripts/fetch-data.mjs --fail-on-error
+          fi
 
       - name: Compilar Astro
+        if: steps.check_bulletin.outputs.skip_schedule != 'true'
         run: npm run build
 
       - name: Subir artefacto de GitHub Pages
+        if: steps.check_bulletin.outputs.skip_schedule != 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
 
   deploy:
     needs: build
+    if: needs.build.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

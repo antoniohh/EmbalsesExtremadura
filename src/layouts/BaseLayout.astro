@@ -15,6 +15,7 @@ import {
   absoluteUrl,
   withBase,
 } from "../lib/site";
+import { fechaActualizacion } from "../lib/data";
 
 interface Props {
   title: string;
@@ -147,13 +148,88 @@ const robots = noindex
     <meta name="geo.position" content="39.1667;-6.1667" />
     <meta name="ICBM" content="39.1667, -6.1667" />
 
-    <!-- PWA Service Worker -->
-    <script is:inline>
-      if ("serviceWorker" in navigator) {
-        window.addEventListener("load", function () {
-          navigator.serviceWorker.register("/sw.js").catch(function () {});
+    <!-- PWA Service Worker y Auto-actualización de Boletín Semanal -->
+    <script is:inline define:vars={{ currentDataStamp: fechaActualizacion }}>
+      (() => {
+        const RELOAD_KEY = "embalses_reloaded_stamp";
+        let lastCheck = 0;
+        let reloading = false;
+        let swReg = null;
+
+        function safeReload(stamp) {
+          if (reloading) return;
+          try {
+            if (stamp && sessionStorage.getItem(RELOAD_KEY) === stamp) return;
+            if (stamp) sessionStorage.setItem(RELOAD_KEY, stamp);
+          } catch {}
+          reloading = true;
+          window.location.reload();
+        }
+
+        async function checkFreshness(force) {
+          if (reloading || navigator.onLine === false) return;
+          const now = Date.now();
+          if (!force && now - lastCheck < 30000) return;
+          lastCheck = now;
+
+          try {
+            const res = await fetch("/datos/version.json", { cache: "no-cache" });
+            if (!res.ok) return;
+            const data = await res.json();
+            const remoteStamp =
+              data && typeof data.fecha_actualizacion === "string"
+                ? data.fecha_actualizacion
+                : "";
+            if (!remoteStamp) return;
+
+            if (remoteStamp === currentDataStamp) {
+              try {
+                sessionStorage.removeItem(RELOAD_KEY);
+              } catch {}
+            } else {
+              safeReload(remoteStamp);
+            }
+          } catch {}
+        }
+
+        if ("serviceWorker" in navigator) {
+          const hadController = Boolean(navigator.serviceWorker.controller);
+
+          navigator.serviceWorker.addEventListener("controllerchange", () => {
+            if (hadController) {
+              safeReload("sw:" + currentDataStamp);
+            }
+          });
+
+          window.addEventListener("load", () => {
+            navigator.serviceWorker
+              .register("/sw.js", { updateViaCache: "none" })
+              .then((reg) => {
+                swReg = reg;
+                reg.update().catch(() => {});
+              })
+              .catch(() => {});
+          });
+        }
+
+        window.addEventListener("load", () => {
+          checkFreshness(true);
         });
-      }
+
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") {
+            if (swReg) swReg.update().catch(() => {});
+            checkFreshness(false);
+          }
+        });
+
+        window.addEventListener("pageshow", (event) => {
+          if (event.persisted) {
+            if (swReg) swReg.update().catch(() => {});
+            checkFreshness(true);
+          }
+        });
+      })();
     </script>
 
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}

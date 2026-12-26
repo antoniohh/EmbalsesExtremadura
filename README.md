@@ -1,6 +1,6 @@
 # Embalses de Extremadura
 
-[![Versión](https://img.shields.io/badge/versi%C3%B3n-1.1.3-0284c7?style=for-the-badge)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versi%C3%B3n-1.2.0-0284c7?style=for-the-badge)](CHANGELOG.md)
 [![Astro](https://img.shields.io/badge/Astro-7.4.2-BC52EE?style=for-the-badge&logo=astro&logoColor=white)](https://astro.build)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3.3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9.3-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
@@ -18,8 +18,8 @@ Aplicación web estática (SSG en Astro 7 puro sin dependencias de React) para l
 ## 🎯 Características Principales
 
 1. **Barra de Red y Enlazado SEO entre Proyectos:**
-   - Barra superior responsive (`NetworkBar.astro`) para navegar fluidamente entre los proyectos de la red de Antonio Horrillo (*Luz*, *Combustible*, *GlucoLuna* y *Embalses*).
-   - Columna dedicada «Red de Proyectos» en el pie de página (`Footer.astro`) optimizada para SEO y transferir autoridad entre dominios.
+   - Barra superior responsive (`NetworkBar.astro`) para navegar fluidamente entre los proyectos de la red de Antonio Horrillo (*Luz Extremadura*, *Gasolineras Extremadura*, *GlucoLuna* y *Embalses*).
+   - Columna dedicada «Red de Proyectos» en el pie de página (`Footer.astro`) optimizada para SEO y transferir autoridad entre dominios (`luzextremadura.es`, `gasolinerasextremadura.es` y `glucoluna.antoniohorrillo.com`).
 2. **Arquitectura Astro Puro (Zero-JS Runtime):**
    - Eliminadas por completo las dependencias e islas de React 19. El catálogo y todos los componentes son 100 % HTML estático renderizado en compilación.
    - Rendimiento extremo: el peso de JavaScript transferido pasa de más de 220 KB a un único script ligero de filtrado vanilla TS de ~4.8 KB.
@@ -86,7 +86,7 @@ npm run capture
 EmbalsesExtremadura/
 ├── .github/
 │   └── workflows/
-│       ├── deploy.yml                             # Actualización de datos (martes 13:00 y 18:00 UTC) y deploy Pages
+│       ├── deploy.yml                             # Actualización semanal (martes 20:35 UTC + rescate miércoles 09:15 UTC) y deploy Pages
 │       └── release.yml                            # Empaquetado ZIP y publicación de releases en tags v*
 ├── public/
 │   ├── .nojekyll                                  # Evita que GitHub Pages ignore carpetas con guión bajo (_astro/)
@@ -98,7 +98,8 @@ EmbalsesExtremadura/
 │   │   ├── logo.svg                               # Logotipo horizontal vectorial con marca denominativa
 │   │   └── og-image.png                           # Tarjeta social Open Graph / Twitter Cards (1200x630 px)
 │   ├── datos/
-│   │   └── embalses.json                          # Distribución pública del dataset oficial en JSON
+│   │   ├── embalses.json                          # Distribución pública del dataset oficial en JSON
+│   │   └── version.json                           # Manifiesto de versión del boletín (CI y auto-refresco PWA)
 │   ├── CNAME                                      # Dominio personalizado: embalses.antoniohorrillo.com
 │   ├── favicon.ico                                # Favicon multirresolución (16/32/48 px)
 │   ├── favicon.svg                                # Icono vectorial hídrico principal
@@ -115,6 +116,7 @@ EmbalsesExtremadura/
 │   ├── RELEASE_NOTES_v1.1.1.md                    # Notas de la versión 1.1.1 (ID oficial GA4)
 │   ├── RELEASE_NOTES_v1.1.2.md                    # Notas de la versión 1.1.2 (corrección GA4, consent mode y GSC)
 │   ├── RELEASE_NOTES_v1.1.3.md                    # Notas de la versión 1.1.3 (renovación gráfica e iconos)
+│   ├── RELEASE_NOTES_v1.2.0.md                    # Notas de la versión 1.2.0 (respaldo MITECO, rescate CI, PWA y dominios)
 │   ├── embalses-extremadura-v1.0.0.zip            # Paquete precompilado de producción v1.0.0
 │   ├── embalses-extremadura-v1.0.0.zip.sha256     # Checksum SHA-256 v1.0.0
 │   ├── embalses-extremadura-v1.0.1.zip            # Paquete precompilado de producción v1.0.1
@@ -130,10 +132,12 @@ EmbalsesExtremadura/
 │   ├── embalses-extremadura-v1.1.2.zip            # Paquete precompilado de producción v1.1.2
 │   ├── embalses-extremadura-v1.1.2.zip.sha256     # Checksum SHA-256 v1.1.2
 │   ├── embalses-extremadura-v1.1.3.zip            # Paquete precompilado de producción v1.1.3
-│   └── embalses-extremadura-v1.1.3.zip.sha256     # Checksum SHA-256 v1.1.3
+│   ├── embalses-extremadura-v1.1.3.zip.sha256     # Checksum SHA-256 v1.1.3
+│   ├── embalses-extremadura-v1.2.0.zip            # Paquete precompilado de producción v1.2.0
+│   └── embalses-extremadura-v1.2.0.zip.sha256     # Checksum SHA-256 v1.2.0
 ├── scripts/
 │   ├── capture.mjs                                # Script de capturas Playwright para revisión de diseño
-│   ├── fetch-data.mjs                             # Extracción de datos desde MapasDeEmbalses.es y generación de sitemap
+│   ├── fetch-data.mjs                             # Doble fuente (MapasDeEmbalses.es → BD-Embalses.zip MITECO), version.json y sitemap
 │   └── test.mjs                                   # 40 comprobaciones Playwright (sin JS, hidratación, cookies, responsive)
 ├── src/
 │   ├── components/
@@ -190,19 +194,20 @@ EmbalsesExtremadura/
 El proyecto está configurado para publicarse de forma automática bajo el dominio personalizado `https://embalses.antoniohorrillo.com/`:
 
 1. El repositorio utiliza el workflow [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
-2. Se ejecuta automáticamente en cada `push` a la rama `main` y de forma programada mediante un cron semanal los **martes a las 20:35 UTC (21:35 CET / 22:35 CEST)** (`35 20 * * 2`), con un margen de 7 horas tras la publicación del Boletín Hidrológico Semanal del MITECO para asegurar que los datos están disponibles y evitar horas punta de GitHub Actions.
+2. Se ejecuta automáticamente en cada `push` a la rama `main` y de forma programada mediante un cron semanal principal los **martes a las 20:35 UTC (21:35 CET / 22:35 CEST)** (`35 20 * * 2`) más un **cron de rescate los miércoles a las 09:15 UTC (10:15 CET / 11:15 CEST)** (`15 9 * * 3`) que se omite automáticamente si producción (`/datos/version.json`) ya tiene el boletín vigente.
 3. El archivo [`public/CNAME`](public/CNAME) fija el dominio propio en GitHub Pages.
 4. El archivo [`public/.nojekyll`](public/.nojekyll) asegura que GitHub Pages no omita las carpetas generadas con prefijo de guión bajo (`_astro/`), garantizando que todos los assets estáticos carguen correctamente sin error 404.
-5. Si la API oficial experimenta alguna incidencia temporal, el script de extracción conserva el último snapshot disponible para que el despliegue nunca falle.
+5. Si la API de `MapasDeEmbalses.es` falla o se atrasa, [`scripts/fetch-data.mjs`](scripts/fetch-data.mjs) activa automáticamente el respaldo oficial directo del MITECO (`BD-Embalses.zip`). En ejecuciones programadas y manuales (`--fail-on-error`), si fallan todas las fuentes, el workflow aborta para nunca sobrescribir producción con datos obsoletos.
 
 ---
 
 ## 📦 Control de Versiones
 
-Versión actual: **1.1.3** · [Historial completo en CHANGELOG.md](CHANGELOG.md)
+Versión actual: **1.2.0** · [Historial completo en CHANGELOG.md](CHANGELOG.md)
 
 | Versión | Fecha | Cambios principales |
-|---|---|---|---|
+|---|---|---|
+| **1.2.0** | 2026-12-26 | Doble fuente con respaldo oficial directo del MITECO (`BD-Embalses.zip` / `mdb-reader`), `public/datos/version.json`, cron de rescate los miércoles con validación de producción y `--fail-on-error`, Service Worker *network-first* (`embalses-ex-v1.2.0`) con auto-actualización PWA sin F5, actualización de dominios en red (`luzextremadura.es` y `gasolinerasextremadura.es`) y boletín oficial del 22/12/2026 |---|
 | **1.1.3** | 2026-11-13 | Renovación integral de recursos gráficos, isotipo vectorial SVG (`Logo.astro`, `favicon.svg`, `logo.svg`), familia de iconos PWA/móvil de alta resolución (`icon-512.png`, `icon-192.png`, `apple-touch-icon.png`, `favicon.ico`) y nueva tarjeta social Open Graph (`og-image.png`) estilo observatorio de datos |
 | **1.1.2** | 2026-11-13 | Corrección de Google Analytics 4 (`window.gtag` accesible y literal `G-MK7WEP5HN0`), actualización reactiva de Google Consent Mode v2 con envío de `page_view` tras consentimiento y soporte para verificación en Google Search Console |
 | **1.1.1** | 2026-11-13 | Actualización de la etiqueta de Google Analytics 4 (`G-MK7WEP5HN0`) con carga estándar mediante `gtag/js` alineada con Luz y Combustible Extremadura |

@@ -42,6 +42,7 @@ export interface Snapshot {
   fecha_actualizacion: string
   fuente: string
   normalizador: string
+  fuente_datos?: string
   catalogo_total: number
   embalses: Embalse[]
 }

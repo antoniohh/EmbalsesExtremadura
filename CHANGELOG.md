@@ -2,6 +2,31 @@
 
 Todas las versiones relevantes de **Embalses de Extremadura**. El proyecto sigue [Versionado Semántico](https://semver.org/lang/es/).
 
+## [1.2.0] — 2026-12-26
+
+Resiliencia total en la actualización semanal del boletín hidrológico con doble fuente oficial (respaldo directo al archivo `BD-Embalses.zip` del MITECO), cron de rescate en GitHub Actions, auto-actualización PWA sin F5 y migración de los enlaces de la red de proyectos a los nuevos dominios (`luzextremadura.es` y `gasolinerasextremadura.es`).
+
+### Añadido
+
+- **Respaldo Oficial Directo del MITECO (`BD-Embalses.zip` / `BD-Embalses.mdb`) ([`scripts/fetch-data.mjs`](scripts/fetch-data.mjs))**:
+  - Ingesta con doble fuente automática: consulta la API de `MapasDeEmbalses.es` y, si falla (p. ej. `HTTP 500`) o devuelve un boletín atrasado respecto al último martes, descarga automáticamente el archivo oficial del MITECO (`BD-Embalses.zip`), extrae `BD-Embalses.mdb` en memoria con `node:zlib` y lee la serie histórica mediante `mdb-reader`.
+  - Cruce exacto de los 42 embalses monitorizados de Extremadura (Badajoz y Cáceres), protección contra regresiones temporales y soporte CLI `--fail-on-error`, `--skip-if-current`, `--dry-run` y `--source=miteco|api`.
+  - Generación del manifiesto ligero [`public/datos/version.json`](public/datos/version.json) con la fecha del boletín vigente y procedencia de datos.
+- **Cron de Rescate Semanal y Validación en Producción ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml))**:
+  - Nuevo cron de rescate los **miércoles a las 09:15 UTC (10:15 CET / 11:15 CEST)** (`15 9 * * 3`) complementando al cron principal de los martes (`35 20 * * 2`).
+  - Paso previo `check_bulletin` que consulta `/datos/version.json` en producción: si el boletín vigente ya está desplegado en una ejecución `schedule`, omite compilación y despliegue en ~2 segundos.
+  - Activación de `--fail-on-error` en `schedule` y `workflow_dispatch` para abortar el despliegue si fallan todas las fuentes y evitar sobrescribir producción con un snapshot antiguo de Git.
+- **Auto-actualización PWA sin F5 ([`src/layouts/BaseLayout.astro`](src/layouts/BaseLayout.astro) y [`public/sw.js`](public/sw.js))**:
+  - Estrategia *network-first* (`cache: 'no-cache'`) para documentos HTML y `/datos/*`, solo red para `/datos/version.json` y *stale-while-revalidate* únicamente para activos estáticos (`embalses-ex-v1.2.0`).
+  - Comprobación automática de `/datos/version.json` al cargar o volver a la pestaña y registro del Service Worker con `updateViaCache: 'none'`.
+
+### Cambiado y Arreglado
+
+- **Actualización de Dominios en la Red de Proyectos ([`src/components/NetworkBar.astro`](src/components/NetworkBar.astro) y [`src/components/Footer.astro`](src/components/Footer.astro))**:
+  - Actualizados los enlaces de *Luz Extremadura* (`https://luzextremadura.es/`) y *Gasolineras Extremadura* (`https://gasolinerasextremadura.es/`) en la barra superior de red y en la columna «Red de Proyectos» del pie de página.
+- **Actualización de Datos al Boletín del 22 de diciembre de 2026**:
+  - Regenerados [`src/data/embalses.json`](src/data/embalses.json), [`public/datos/embalses.json`](public/datos/embalses.json), [`public/datos/version.json`](public/datos/version.json) y [`public/sitemap.xml`](public/sitemap.xml) con los datos oficiales del boletín `2026-12-22`.
+
 ## [1.1.3] — 2026-11-13
 
 Renovación integral de la identidad visual, isotipo vectorial, familia de iconos PWA/móvil y tarjeta social Open Graph generados con Nano Banana y trazado vectorial de alta precisión, alineando el diseño con el ecosistema de observatorios de datos (*Combustible Extremadura* y *Luz Extremadura*).
